@@ -189,14 +189,23 @@ class ArmClient:
         """``accept``: error statuses returned rather than raised, for a body worth reading."""
         query = {"api-version": api_version, **(params or {})}
         for attempt in range(1, _MAX_ATTEMPTS + 1):
-            response = self._http.request(
-                method,
-                # An empty path addresses the gateway itself; httpx would add a trailing "/".
-                path or f"{self._origin}{self.resource_id}",
-                params=query,
-                json=json_body,
-                headers={"Authorization": f"Bearer {self._bearer()}", **(headers or {})},
-            )
+            try:
+                response = self._http.request(
+                    method,
+                    # An empty path addresses the gateway itself; httpx would add a trailing "/".
+                    path or f"{self._origin}{self.resource_id}",
+                    params=query,
+                    json=json_body,
+                    headers={"Authorization": f"Bearer {self._bearer()}", **(headers or {})},
+                )
+            except httpx.TransportError as error:
+                # Only a read is sent again: a write may have reached Azure before the answer was
+                # lost, and sending it twice could do it twice.
+                if method.upper() == "GET" and attempt < _MAX_ATTEMPTS:
+                    logger.warning("ARM %s %s failed (%s); retrying", method, path, error)
+                    self._sleep(min(2.0 ** (attempt - 1), 8.0))
+                    continue
+                raise _transport_error(error) from error
             if response.status_code in _RETRYABLE_STATUS and attempt < _MAX_ATTEMPTS:
                 delay = _retry_delay(response, attempt)
                 logger.warning(
@@ -297,7 +306,15 @@ class ArmClient:
         if not url.startswith(f"{self._origin}/"):
             raise ArmError(502, "UnexpectedNextLink", "ARM returned a nextLink for another host")
         for attempt in range(1, _MAX_ATTEMPTS + 1):
-            response = self._http.get(url, headers={"Authorization": f"Bearer {self._bearer()}"})
+            try:
+                response = self._http.get(
+                    url, headers={"Authorization": f"Bearer {self._bearer()}"}
+                )
+            except httpx.TransportError as error:
+                if attempt < _MAX_ATTEMPTS:
+                    self._sleep(min(2.0 ** (attempt - 1), 8.0))
+                    continue
+                raise _transport_error(error) from error
             if response.status_code in _RETRYABLE_STATUS and attempt < _MAX_ATTEMPTS:
                 self._sleep(_retry_delay(response, attempt))
                 continue
@@ -333,6 +350,16 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float:
     if retry_after.isdecimal():
         return min(float(retry_after), 30.0)
     return min(2.0 ** (attempt - 1), 8.0)
+
+
+def _transport_error(error: httpx.TransportError) -> ArmError:
+    """No answer from Azure (a timeout, a lost connection), as an error callers already handle:
+    a message on the page rather than a 500."""
+    if isinstance(error, httpx.TimeoutException):
+        return ArmError(
+            504, "Timeout", f"Azure did not answer within {_REQUEST_TIMEOUT_SECONDS:.0f} seconds"
+        )
+    return ArmError(502, "Unreachable", f"Could not reach Azure: {error}")
 
 
 def _arm_error(response: httpx.Response) -> ArmError:

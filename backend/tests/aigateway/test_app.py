@@ -648,3 +648,17 @@ def test_other_products_routes_answer_409(client: TestClient) -> None:
     assert client.get("/api/apim/pools").status_code == 409
     assert client.get("/api/litellm/pools").status_code == 409
     assert client.get("/api/aigateway/capabilities").status_code == 200
+
+
+def test_a_cost_management_timeout_is_a_note_not_a_500(
+    client: TestClient, azure: FakeAiGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def slow(request: httpx.Request, *_: Any) -> httpx.Response:
+        raise httpx.ReadTimeout("Cost Management is slow", request=request)
+
+    monkeypatch.setattr(azure, "_cost", slow)
+    response = client.get("/api/aigateway/cost")
+    assert response.status_code == 200, response.text
+    cost = response.json()
+    assert cost["month_to_date"] is None and cost["month_to_date_note"] == "unavailable"
+    assert "did not answer" in cost["detail"]

@@ -26,7 +26,7 @@ from pool_manager.app import (
     get_discovery,
     get_targets,
 )
-from pool_manager.arm import ArmClient
+from pool_manager.arm import ArmClient, ArmError
 from pool_manager.config import GA_API_VERSION, Settings, get_settings
 from pool_manager.discovery import DeploymentDiscovery, suggested_backend_id
 from pool_manager.target import TargetChooser
@@ -1069,3 +1069,26 @@ def test_removed_members_are_deleted_once_no_pool_uses_them(
     assert "shared" in apim.backends
     assert "external" in apim.backends
     assert {"m-a", "m-b"} <= set(apim.backends)
+
+
+def test_arm_turns_a_timeout_into_an_error_and_retries_only_reads() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        if request.method == "GET" and calls.count("GET") == 1:
+            raise httpx.ReadTimeout("slow", request=request)
+        if request.method == "POST":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"value": []})
+
+    arm = ArmClient(
+        _settings(), FakeCredential(), httpx.MockTransport(handler), sleep=lambda _: None
+    )
+    # A read that timed out is sent again.
+    assert list(arm.list("/backends", api_version=GA_API_VERSION)) == []
+    assert calls == ["GET", "GET"]
+    # A write isn't (it may have reached Azure); it fails as an ArmError callers handle.
+    with pytest.raises(ArmError) as failure:
+        arm.request("POST", "/x", api_version=GA_API_VERSION)
+    assert failure.value.status == 504 and calls.count("POST") == 1
