@@ -529,6 +529,7 @@ const zh = {
   // Before a gateway is chosen; each product words these its own way once one is.
   chkTarget: "选择或创建网关",
   chkTargetHint: "选择 Azure API 管理服务、Azure AI 网关或 LiteLLM 网关：从你可访问的订阅中选择已有的，或在这里新建一个。无需事先了解它们。",
+  chkTargetPublicHint: "选择 Azure API 管理服务或 Azure AI 网关：从你可访问的订阅中选择已有的，或在这里新建一个。无需事先了解它们。",
   // The load test, in each pool's call guide.
   benchPresets: "测试规模",
   benchPresetSmoke: "快速检查",
@@ -1113,6 +1114,7 @@ const en: SharedMessages = {
   // Before a gateway is chosen; each product words these its own way once one is.
   chkTarget: "Choose or create a gateway",
   chkTargetHint: "Pick an Azure API Management service, an Azure AI Gateway or a LiteLLM gateway: one in a subscription you can access, or a new one created right here. No know-how needed.",
+  chkTargetPublicHint: "Pick an Azure API Management service or an Azure AI Gateway: one in a subscription you can access, or a new one created right here. No know-how needed.",
   // The load test, in each pool's call guide.
   benchPresets: "Test size",
   benchPresetSmoke: "Smoke",

@@ -49,7 +49,7 @@ benches the primary for 60 s, then takes it back.*
 | How clients call it | `https://<apim>.azure-api.net/<api-path>/chat/completions?api-version=…` with `Ocp-Apim-Subscription-Key` | `https://<gateway>/v1/chat/completions` with a virtual key and the pool ID (or an alias) as the model | `https://<gateway>.<region>.ai.gateway.azure.com/default/models/openai/v1/chat/completions` with a gateway API key and the pool ID as the model |
 | Failure handling | A circuit breaker per member, retries in the API's policy, optional session affinity | Cooldown per member, retries on another member, Responses API follow-ups pinned to the deployment that answered | A failure rule on the alias: a member that answers 408, 429 or 5xx, or not at all, sits out 60 s and the request goes to the next one |
 | Cost | The service's tier (Basic v2 is the suggested start; Developer has no SLA), billed by the hour | From about $46 a month for one Container Apps replica; the sizer prices the plan for your traffic in your region before you deploy (list prices) | Billed per request (the app shows the list price; in November 2026 Azure listed none) |
-| Also available as | The [public app](docs/deploy.md#public-app-on-azure-container-apps), where anyone signs in with their own Azure account | — | — |
+| Also available as | The [public app](docs/deploy.md#public-app-on-azure-container-apps), where anyone signs in with their own Azure account | — | The same public app |
 
 All three manage the same Foundry deployments with the same identity rules (the gateway calls
 them with its managed identity, no keys), and you can switch between them on the setup page.

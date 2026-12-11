@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
 # The public app: anyone with a work or school account signs in with their own Azure identity and
-# manages the APIM services their roles allow. Run azd from this folder; the App Service
+# manages the APIM services and AI Gateways their roles allow. Run azd from this folder; the App Service
 # deployment for one team and one APIM service is ../../azure.yaml.
 name: apim-backend-pool-public
 hooks:

@@ -105,7 +105,7 @@ class Settings(BaseSettings):
     # ``easy_auth`` trusts App Service Authentication headers; ``disabled`` is for local dev;
     # ``entra`` is the public app (see entra.py): every user signs in with their own Entra
     # account and the app acts in Azure as them, with no gateway of its own. It manages APIM
-    # services only.
+    # services and AI Gateways (not LiteLLM: its master key would have to be kept server-side).
     auth_mode: Literal["easy_auth", "disabled", "entra"] = "easy_auth"
     # The public app's multi-tenant app registration, and the client ID of the user-assigned
     # managed identity it uses as its federated credential (it has no secret).

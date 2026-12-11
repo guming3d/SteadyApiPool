@@ -14,7 +14,7 @@ SteadyApiPool/
 │               backend/pool_manager/static）
 ├── infra/      Bicep：容器应用和 AKS 上的 LiteLLM 网关（infra/gateway），以及用 Easy Auth 和最小权限
 │               角色把本应用托管在 App Service 上
-├── deploy/     容器应用上的公开多租户应用（仅 APIM；独立的 azd 项目）
+├── deploy/     容器应用上的公开多租户应用（APIM、AI 网关；独立的 azd 项目）
 ├── scripts/    本地启动脚本、doctor、演示服务器、性能测试、发布打包和网关模板构建
 ├── docs/       本 README 的截图
 └── azure.yaml  azd 项目定义（App Service 托管）

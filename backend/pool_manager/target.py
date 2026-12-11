@@ -4,8 +4,8 @@ Locally the app can start without a gateway in the environment: once signed in, 
 a tenant and a subscription, then an APIM service or a LiteLLM gateway there, or creates one.
 The choice is saved to ``.pool-manager.json`` and everything bound to one gateway is rebuilt
 (``on_change``). The Easy Auth deployment always uses the gateway its deployment set. In the
-public app (APIM only) every user chooses their own: their browser keeps the choice and sends it
-with each request (sessions.py), so the server saves nothing.
+public app (APIM, AI Gateway) every user chooses their own: their browser keeps the choice and
+sends it with each request (sessions.py), so the server saves nothing.
 
 ``TargetChooser`` is what both products share: tenants, subscriptions, the current choice and
 saving it. ``apim/target.py`` and ``litellm/target.py`` list, create, select and delete their

@@ -10,6 +10,7 @@ import { api as aigatewayApi } from "../aigateway/api"
 import { api as apimApi } from "../apim/api"
 import { fill, useI18n, type Messages } from "../i18n"
 import { PRODUCTS } from "../products"
+import { PUBLIC_PRODUCTS } from "../public-target"
 import { attentionCount, canAdvance, elapsedMinutes, firstStep, grantable, reachable, resourceName, STEPS, stepChecks, stepState, type StepId, type StepState } from "../setup-steps"
 import type { DeviceCodePrompt, Product, SetupCheck, SetupReport, SignInSource, TargetView } from "../types"
 import { isPublic, signIn as publicSignIn } from "../session"
@@ -39,7 +40,8 @@ function checkText(check: SetupCheck, report: SetupReport, t: Messages, gateway:
       if (check.detail === "Failed" || check.detail === "DeployFailed") return text(t.chkTargetFailed, t.chkTargetFailedHint)
       if (check.status === "blocked") return text(t.chkTargetMissing, t.chkTargetMissingHint)
       if (check.status === "unknown") return text(t.chkTargetUnknown)
-      return text(t.chkTarget, check.fix ? t.chkTargetHint : t.chkTargetFixedHint)
+      // The public app manages APIM services and AI Gateways only.
+      return text(t.chkTarget, !check.fix ? t.chkTargetFixedHint : report.mode === "public" ? t.chkTargetPublicHint : t.chkTargetHint)
     case "gateway_health":
       if (ok) return text(t.chkHealthOk)
       if (check.detail === "master_key_refused") return text(t.chkHealthKey, check.fix ? t.chkHealthConnectHint : t.chkHealthKeyHint)
@@ -338,7 +340,7 @@ function TargetPanel({ target, report, initiallyOpen = false }: { target: Target
     (item.kind === "gateway_target" || item.kind === "gateway_health")
     && (item.status === "action" || item.status === "blocked")))
   // The kind of gateway to pick from: the chosen one's, else the user picks (the public app
-  // manages APIM services only).
+  // manages APIM services and AI Gateways, and starts on APIM).
   const [product, setProduct] = useState<Product | null>(target.product ?? (report.mode === "public" ? "apim" : null))
   if (!target.can_change) {
     if (target.source === "guest") return <p className="muted">{t.targetGuest}</p>
@@ -351,14 +353,15 @@ function TargetPanel({ target, report, initiallyOpen = false }: { target: Target
     {!open
       ? <div><Button onClick={() => setOpen(true)}>{t.targetChange}</Button></div>
       : <>
-        {report.mode !== "public" && <ProductChoice product={product} onChange={setProduct} />}
+        <ProductChoice product={product} onChange={setProduct} only={report.mode === "public" ? PUBLIC_PRODUCTS : undefined} />
         {Picker && <Picker key={product} target={target} user={report.user} />}
       </>}
   </div>
 }
 
-/** APIM, LiteLLM or AI Gateway: which kind of gateway the picker below lists and creates. */
-function ProductChoice({ product, onChange }: { product: Product | null; onChange: (product: Product) => void }) {
+/** APIM, LiteLLM or AI Gateway: which kind of gateway the picker below lists and creates
+ *  (``only`` those the app can manage here: the public app has no LiteLLM). */
+function ProductChoice({ product, onChange, only }: { product: Product | null; onChange: (product: Product) => void; only?: readonly Product[] }) {
   const { t } = useI18n()
   const options: Array<{ id: Product; icon: typeof Server; title: string; hint: string }> = [
     { id: "litellm", icon: Network, title: t.productLitellm, hint: t.productLitellmHint },
@@ -366,7 +369,7 @@ function ProductChoice({ product, onChange }: { product: Product | null; onChang
     { id: "aigateway", icon: Sparkles, title: t.productAigateway, hint: t.productAigatewayHint },
   ]
   return <div className="pool-choices" role="radiogroup" aria-label={t.productChoice}>
-    {options.map(({ id, icon: Icon, title, hint }) => <label key={id} className="pool-choice" data-selected={product === id}>
+    {options.filter(({ id }) => !only || only.includes(id)).map(({ id, icon: Icon, title, hint }) => <label key={id} className="pool-choice" data-selected={product === id}>
       <input type="radio" name="gateway-product" checked={product === id} onChange={() => onChange(id)} />
       <span className="list-copy"><b>{title}</b><small>{hint}</small></span>
       <Icon size={16} />

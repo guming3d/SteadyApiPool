@@ -38,7 +38,7 @@ Solution支持三种网关类型：
 | 客户端如何调用 | `https://<apim>.azure-api.net/<api-path>/chat/completions?api-version=…`，带上 `Ocp-Apim-Subscription-Key` | `https://<gateway>/v1/chat/completions`，使用虚拟密钥，并把后端池 ID（或别名）作为模型 | `https://<gateway>.<region>.ai.gateway.azure.com/default/models/openai/v1/chat/completions`，使用网关的 API 密钥，并把后端池 ID 作为模型 |
 | 失败处理 | 每个API节点一个断路器，API 策略中的重试，可选的会话感知 | 每个API节点的冷却，在另一个API节点上重试，Responses API 的后续请求固定发往最初响应的部署 | 别名上的失败规则：API节点返回 408、429 或 5xx，或没有响应时，暂停 60 秒，请求转到下一个API节点 |
 | 费用 | 服务所选的层（建议从基本 v2 开始；开发人员层没有 SLA），按小时计费 | 一个容器应用副本起价约每月 $46；部署前，规模计算器会按你的流量和区域为规模计算价格（标价） | 按请求计费（应用会显示标价；2026 年 11 月 Azure 尚未列出价格） |
-| 其他形式 | [公开应用](docs/deploy.zh-CN.md#公开部署到-azure-容器应用)：任何人都可以用自己的 Azure 帐户登录 | — | — |
+| 其他形式 | [公开应用](docs/deploy.zh-CN.md#公开部署到-azure-容器应用)：任何人都可以用自己的 Azure 帐户登录 | — | 同一个公开应用 |
 
 三种网关以相同的标识规则管理同样的 Foundry 部署（网关用它的托管标识调用部署，不使用密钥），你也可以在设置页上
 在它们之间切换。

@@ -1,10 +1,12 @@
 """Per-user sessions for the public app: the isolation between users signed in at once.
 
-The public app manages APIM services only (config.py refuses a LiteLLM gateway there).
+The public app manages APIM services and Azure AI Gateways, both entirely through ARM with the
+user's own token (config.py refuses a LiteLLM gateway there: it needs a master key the server
+would have to keep).
 
 Each signed-in user gets their own set of the components the local app uses (ARM client,
-service, discovery, metrics, setup checks, ...), built for the APIM service their browser chose
-and calling Azure with that user's own token. Every cache those components keep (deployments,
+services, discovery, metrics, setup checks, ...), built for the gateway their browser chose and
+calling Azure with that user's own token. Every cache those components keep (deployments,
 metrics, permissions, cost) therefore belongs to one user and one service; nothing one user
 loaded can answer another user's request, even in the same tenant, where their roles may differ.
 
@@ -33,6 +35,14 @@ from urllib.parse import unquote
 
 import httpx
 
+from .access import AccessChecker
+from .aigateway.access import AiGatewayAccessChecker
+from .aigateway.api_test import AiGatewayTester
+from .aigateway.cost import AiGatewayCost
+from .aigateway.metrics import AiGatewayMonitor
+from .aigateway.models import AIGATEWAY_NAME_PATTERN
+from .aigateway.service import AiGatewayService
+from .aigateway.target import AiGatewayTargets
 from .apim.access import ApimAccessChecker
 from .apim.api_test import ApimTester
 from .apim.cost import ApimCost
@@ -43,9 +53,10 @@ from .apim.target import ApimTargets
 from .arm import ArmClient, TokenCredential
 from .benchmark import BenchmarkRunner
 from .config import Settings
-from .discovery import DeploymentDiscovery
+from .discovery import DeploymentDiscovery, MemberStore
 from .entra import EntraUser, Exchange, UserCredential
 from .errors import ServiceError
+from .models import Product
 from .target import TargetChooser
 
 logger = logging.getLogger(__name__)
@@ -54,33 +65,50 @@ TARGET_HEADER = "X-Pool-Manager-Target"
 # Subscription IDs are GUIDs; ARM itself rejects anything else, so this only keeps the header sane.
 _SUBSCRIPTION = re.compile(r"[0-9A-Za-z-]{1,64}")
 _RESOURCE_GROUP = re.compile(r"[-\w.()]{0,89}[-\w()]")
-_APIM_NAME = re.compile(APIM_NAME_PATTERN)
+# The gateway's name, per product the public app manages.
+_NAMES: dict[Product, re.Pattern[str]] = {
+    "apim": re.compile(APIM_NAME_PATTERN),
+    "aigateway": re.compile(AIGATEWAY_NAME_PATTERN),
+}
+# Where each product's name goes in the session's settings.
+_NAME_FIELDS: dict[Product, str] = {"apim": "apim_name", "aigateway": "aigateway_name"}
 # One user rarely needs more than a few services open at once.
 _SESSIONS_PER_USER = 8
 GUEST_KEY = "guest"
 
-Target = tuple[str, str, str]
+# (product, subscription, resource group, name)
+Target = tuple[Product, str, str, str]
 
 
 def parse_target(value: str | None) -> Target | None:
-    """``<subscription>/<resource group>/<APIM name>``, each part URL-encoded, from the header
-    the browser sends with the service it chose; ``None`` when none is chosen yet."""
+    """The gateway the browser chose, from the header it sends: ``<subscription>/<resource
+    group>/<name>`` for an APIM service (what browsers have always sent), or ``aigateway/<sub>/
+    <group>/<name>`` for an AI Gateway, each part URL-encoded; ``None`` when none is chosen yet."""
     if not value:
         return None
     parts = [unquote(part) for part in value.split("/")]
+    product: Product = "apim"
+    if len(parts) == 4 and parts[0] == "aigateway":
+        product = "aigateway"
+        parts = parts[1:]
     if (
         len(parts) != 3
         or not _SUBSCRIPTION.fullmatch(parts[0])
         or not _RESOURCE_GROUP.fullmatch(parts[1])
-        or not _APIM_NAME.fullmatch(parts[2])
+        or not _NAMES[product].fullmatch(parts[2])
     ):
-        raise ServiceError(400, f"{TARGET_HEADER} must be <subscription>/<resource group>/<name>")
-    return parts[0], parts[1], parts[2]
+        raise ServiceError(
+            400,
+            f"{TARGET_HEADER} must be [aigateway/]<subscription>/<resource group>/<name>",
+        )
+    return product, parts[0], parts[1], parts[2]
 
 
 @dataclass
 class UserSession:
-    """One user's view of one APIM service (or of none, while they choose one)."""
+    """One user's view of one gateway (or of none, while they choose one). Both products'
+    components are built (they do nothing until called); the routes of the product that isn't
+    chosen answer 409 (routes.require_product); ``access`` and discovery are the chosen one's."""
 
     user_key: str
     settings: Settings
@@ -91,10 +119,15 @@ class UserSession:
     monitor: ApimMonitor
     tester: ApimTester
     cost: ApimCost
-    access: ApimAccessChecker
+    access: AccessChecker
     targets: TargetChooser
     apim_targets: ApimTargets
-    # This user's load tests on this service; they stop when the session ends.
+    aigateway_service: AiGatewayService
+    aigateway_monitor: AiGatewayMonitor
+    aigateway_tester: AiGatewayTester
+    aigateway_cost: AiGatewayCost
+    aigateway_targets: AiGatewayTargets
+    # This user's load tests on this gateway; they stop when the session ends.
     benchmarks: BenchmarkRunner
     last_used: float = 0.0
 
@@ -103,6 +136,8 @@ class UserSession:
         self.arm.close()
         self.tester.close()
         self.cost.close()
+        self.aigateway_tester.close()
+        self.aigateway_cost.close()
         self.targets.close()
 
 
@@ -151,8 +186,13 @@ class Sessions:
             if session is None:
                 updates: dict[str, Any] = {"tenant_id": user.tenant_id}
                 if target:
+                    product, subscription, group, name = target
                     updates.update(
-                        subscription_id=target[0], resource_group=target[1], apim_name=target[2]
+                        {
+                            "subscription_id": subscription,
+                            "resource_group": group,
+                            _NAME_FIELDS[product]: name,
+                        }
                     )
                 session = self._open(key, self._settings.model_copy(update=updates), credential)
                 self._trim(user.key)
@@ -237,7 +277,12 @@ class Sessions:
     def _build(self, user_key: str, settings: Settings, credential: TokenCredential) -> UserSession:
         arm = ArmClient(settings, credential, self._transport, self._sleep)
         service = ApimService(settings, arm)
-        discovery = DeploymentDiscovery(settings, arm, service)
+        aigateway = AiGatewayService(settings, arm)
+        chosen = settings.product if settings.has_target else None
+        members: MemberStore | None = (
+            aigateway if chosen == "aigateway" else service if chosen == "apim" else None
+        )
+        discovery = DeploymentDiscovery(settings, arm, members)
         targets = TargetChooser(settings, credential, transport=self._transport, sleep=self._sleep)
 
         def discovered_accounts() -> list[str]:
@@ -247,6 +292,14 @@ class Sessions:
                 logger.info("Cannot list discovered deployments: %s", error.message)
                 return []
 
+        access: AccessChecker
+        if chosen == "aigateway":
+            access = AiGatewayAccessChecker(settings, arm, aigateway, discovered_accounts)
+        elif chosen == "apim":
+            access = ApimAccessChecker(settings, arm, service, discovered_accounts)
+        else:
+            # No gateway yet: the report asks for one.
+            access = AccessChecker(settings, arm, None, discovered_accounts)
         return UserSession(
             user_key=user_key,
             settings=settings,
@@ -257,8 +310,13 @@ class Sessions:
             monitor=ApimMonitor(settings, arm, service),
             tester=ApimTester(settings, service, transport=self._transport),
             cost=ApimCost(settings, service, transport=self._transport),
-            access=ApimAccessChecker(settings, arm, service, discovered_accounts),
+            access=access,
             targets=targets,
             apim_targets=ApimTargets(targets),
+            aigateway_service=aigateway,
+            aigateway_monitor=AiGatewayMonitor(settings, arm, aigateway, transport=self._transport),
+            aigateway_tester=AiGatewayTester(settings, aigateway, transport=self._transport),
+            aigateway_cost=AiGatewayCost(settings, aigateway, transport=self._transport),
+            aigateway_targets=AiGatewayTargets(targets),
             benchmarks=BenchmarkRunner(self._benchmark_transport),
         )

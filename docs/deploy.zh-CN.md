@@ -5,7 +5,7 @@
 # 托管到 Azure
 
 除了在你的电脑上运行，还有两种方式把应用本身运行在 Azure 中：在 App Service 上为团队服务、位于一个网关之前，
-或作为公开的多租户网站（仅 APIM）。
+或作为公开的多租户网站（APIM 和 Azure AI 网关）。
 
 ## 部署到 Azure
 
@@ -162,7 +162,7 @@ az ad app federated-credential create --id $APP_ID --parameters "{
 | `POOL_MANAGER_DISCOVERY_SUBSCRIPTIONS` | 网关所在订阅 | 扫描部署的订阅，以逗号分隔 |
 | `POOL_MANAGER_PROTECTED_PREFIXES` | 空 | 以只读方式显示的 ID 前缀，以逗号分隔，用于由其他工具管理的资源（例如 `finops-`） |
 | `POOL_MANAGER_ID_PREFIX` | `pool-` | 新后端池、API节点和测试密钥的前缀 |
-| `POOL_MANAGER_AUTH_MODE` | `easy_auth` | `disabled` 仅用于本地开发；在 App Service 上应用会拒绝以这种方式启动。`entra` 是[公开应用](#公开部署到-azure-容器应用)，仅支持 APIM |
+| `POOL_MANAGER_AUTH_MODE` | `easy_auth` | `disabled` 仅用于本地开发；在 App Service 上应用会拒绝以这种方式启动。`entra` 是[公开应用](#公开部署到-azure-容器应用)，支持 APIM 和 AI 网关 |
 | `POOL_MANAGER_SYSTEM_TRUST` | `true` | 在本地使用操作系统证书存储验证 TLS（适用于 TLS 检查背后的公司 CA） |
 | `AZURE_CLIENT_ID` | — | 使用用户分配托管标识，而不是系统分配托管标识 |
 
@@ -172,14 +172,15 @@ az ad app federated-credential create --id $APP_ID --parameters "{
 （选择**以访客身份浏览（只读）**无需登录即可浏览）。
 
 `deploy/container-apps/` 把应用部署成一个公开网站：任何工作或学校帐户都可以用自己的 Microsoft Entra
-身份登录，应用管理的是**他们自己的 Azure 角色**允许的 APIM 服务和 Foundry 部署。不需要预先为任何客户做配置，
-应用自身也没有任何 Azure 访问权限。公开应用**只支持 APIM**：LiteLLM 网关需要把每个用户的主密钥放在服务器上，
-而这种设计正是要避免这一点。
+身份登录，应用管理的是**他们自己的 Azure 角色**允许的 APIM 服务、Azure AI 网关和 Foundry 部署。不需要预先为
+任何客户做配置，应用自身也没有任何 Azure 访问权限。公开应用**支持 APIM 和 Azure AI 网关**，它们完全通过 Azure、
+以用户自己的令牌管理；LiteLLM 网关需要把每个用户的主密钥放在服务器上，而这种设计正是要避免这一点。每个用户在设置页上
+选择网关类型，浏览器会记住所选的网关；访客视图显示一个 APIM 服务。
 
 | | [部署到 Azure](#部署到-azure)（App Service） | 公开应用（容器应用） |
 | --- | --- | --- |
 | 谁可以登录 | 你自己租户的用户 | 任何工作或学校租户（或允许列表中的租户） |
-| 网关 | 一个 APIM 服务或 LiteLLM 网关，部署时固定 | 每个用户选择或新建自己的 APIM 服务 |
+| 网关 | 一个 APIM 服务、AI 网关或 LiteLLM 网关，部署时固定 | 每个用户选择或新建自己的 APIM 服务或 AI 网关 |
 | 谁调用 Azure | 应用的托管标识，使用自定义角色 | 登录用户本人，通过代表用户交换得到的令牌 |
 | 谁可以进行更改 | `POOL_OWNERS`，或角色允许的用户 | 用户自己的 Azure 角色允许什么就能做什么 |
 
@@ -223,7 +224,7 @@ azd up
   为所有人一次性同意，这会同时涵盖两项权限，之后也可以在*企业应用程序*中撤销。在此之前，该租户的登录会收到
   AADSTS500011（该租户中没有此应用）或需要管理员审批的提示。
 - 和在门户中一样，用户仍需要对所管理的资源拥有 Azure 角色，例如 APIM 服务上的 *API Management Service
-  Contributor*，以及 Foundry 资源上的*读者*。
+  Contributor*（在 AI 网关上为*参与者*，也涵盖它的测试密钥），以及 Foundry 资源上的*读者*。
 
 **访客浏览（可选）。** 如果想让访客无需登录就能浏览，请在预配前指定一个 APIM 服务：
 

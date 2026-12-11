@@ -3,7 +3,7 @@
 Three identities matter:
 
 - The *operator* reads and changes the gateway: the user's ``az login`` locally, the app's
-  managed identity in the Easy Auth deployment, and in the public app (APIM only) the user
+  managed identity in the Easy Auth deployment, and in the public app (APIM, AI Gateway) the user
   again, through the token exchanged for them (entra.py).
 - The *user* acts for fixes (granting the gateway's identity a role on Foundry, enabling APIM's
   identity) with their own Azure rights. Deployed, that is the ARM token Easy Auth obtained for

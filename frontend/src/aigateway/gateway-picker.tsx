@@ -9,6 +9,8 @@ import { ApiError, gatewaySwitched } from "../api"
 import { api, queries } from "./api"
 import { fill, useI18n } from "../i18n"
 import { targetFor } from "../product"
+import { targetFromServiceId, targetFromView } from "../public-target"
+import { chooseTarget, isPublic, signIn as publicSignIn } from "../session"
 import { GATEWAY_NAME_PATTERN, RESOURCE_GROUP_PATTERN, suggestGatewayName } from "./pool-ids"
 import type { SetupIdentity, TargetView } from "../types"
 import type { GatewayView } from "./types"
@@ -36,7 +38,8 @@ export function GatewayPicker({ target: chosen, user }: { target: TargetView; us
   const switched = useSwitched()
   const queryClient = useQueryClient()
   const signIn = useMutation({
-    mutationFn: (tenant: string | null) => api.signIn(tenant ?? undefined),
+    // The public app signs in to that tenant with a full-page redirect.
+    mutationFn: (tenant: string | null) => isPublic() ? publicSignIn({ tenantId: tenant }) : api.signIn(tenant ?? undefined),
     // Another tenant's subscriptions to list; the gateway stays.
     onSuccess: () => queryClient.invalidateQueries(),
   })
@@ -50,7 +53,8 @@ export function GatewayPicker({ target: chosen, user }: { target: TargetView; us
       aigateway_name: gateway.name,
       force,
     }),
-    onSuccess: () => switched(),
+    // The public app's browser keeps the choice and sends it with every request.
+    onSuccess: (view) => { chooseTarget(targetFromView(view)); return switched() },
   })
 
   useEffect(() => {
@@ -86,7 +90,7 @@ export function GatewayPicker({ target: chosen, user }: { target: TargetView; us
       ? <div className="callout warning"><CircleAlert size={15} /><div>
         <span>{t.targetTenantSignIn}</span>
         <div><Button variant="primary" disabled={signIn.isPending} onClick={() => signIn.mutate(tenantId)}>
-          {signIn.isPending ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}{t.setupSignInBrowser}
+          {signIn.isPending ? <LoaderCircle className="spin" size={13} /> : <ExternalLink size={13} />}{isPublic() ? t.setupSignInTenant : t.setupSignInBrowser}
         </Button></div>
       </div></div>
       : <ErrorText error={tenants.error ?? subscriptions.error} />}
@@ -163,7 +167,10 @@ export function DeleteGatewayDialog({ gateway, tenantId, subscriptionId, onClose
       onDeleted?.()
       onClose()
       // The current gateway is gone: everything else reloads and setup asks for another one.
-      if (check.data?.current) await switched()
+      if (check.data?.current) {
+        chooseTarget(null)
+        await switched()
+      }
       else await queryClient.invalidateQueries({ queryKey: ["aigateway", "target"] })
     },
   })
@@ -216,7 +223,7 @@ function CreateGatewayForm({ tenantId, subscriptionId, onCancel }: {
       location,
       name: name.trim(),
     }),
-    onSuccess: () => switched(),
+    onSuccess: (gateway) => { chooseTarget(targetFromServiceId(gateway.id, tenantId)); return switched() },
   })
 
   const existingGroup = options.data?.resource_groups.find((item) => item.name.toLowerCase() === group.trim().toLowerCase())

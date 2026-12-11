@@ -497,10 +497,12 @@ def test_the_public_app_only_calls_azure_gateways(apim: FakeApim) -> None:
 
 
 def test_target_header_parts_are_decoded() -> None:
-    assert parse_target("sub/r%C3%A9sum%C3%A9(1)/apim") == ("sub", "résumé(1)", "apim")
+    assert parse_target("sub/r%C3%A9sum%C3%A9(1)/apim") == ("apim", "sub", "résumé(1)", "apim")
+    assert parse_target("aigateway/sub/rg/aigw-1") == ("aigateway", "sub", "rg", "aigw-1")
     assert parse_target(None) is None
-    with pytest.raises(ServiceError):
-        parse_target("sub/rg/apim/extra")
+    for bad in ("sub/rg/apim/extra", "litellm/sub/rg/gw", "aigateway/sub/rg/Bad_Name"):
+        with pytest.raises(ServiceError):
+            parse_target(bad)
 
 
 def test_runtime_rules_for_the_public_app(monkeypatch: pytest.MonkeyPatch) -> None:

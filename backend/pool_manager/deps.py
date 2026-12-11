@@ -2,8 +2,8 @@
 
 Locally and in the Easy Auth deployment there is one set of components for the process (the
 ``lru_cache`` factories): the shared ones, and each product's, built when its routes are first
-used. In the public app (APIM only) each request resolves to the caller's own session
-(sessions.py), built for them and the service their browser chose.
+used. In the public app (APIM and AI Gateway) each request resolves to the caller's own session
+(sessions.py), built for them and the gateway their browser chose.
 """
 
 from __future__ import annotations
@@ -403,30 +403,30 @@ def get_apim_targets(session: Session) -> ApimTargets:
     return session.apim_targets if session else _apim_targets()
 
 
-# AI Gateway (never in the public app, which manages APIM services only).
+# AI Gateway (in the public app too, the caller's session's).
 
 
-def get_aigateway_service() -> AiGatewayService:
-    return _aigateway_service()
+def get_aigateway_service(session: Session) -> AiGatewayService:
+    return session.aigateway_service if session else _aigateway_service()
 
 
-def get_aigateway_monitor() -> AiGatewayMonitor:
-    return _aigateway_monitor()
+def get_aigateway_monitor(session: Session) -> AiGatewayMonitor:
+    return session.aigateway_monitor if session else _aigateway_monitor()
 
 
-def get_aigateway_tester() -> AiGatewayTester:
-    return _aigateway_tester()
+def get_aigateway_tester(session: Session) -> AiGatewayTester:
+    return session.aigateway_tester if session else _aigateway_tester()
 
 
-def get_aigateway_cost() -> AiGatewayCost:
-    return _aigateway_cost()
+def get_aigateway_cost(session: Session) -> AiGatewayCost:
+    return session.aigateway_cost if session else _aigateway_cost()
 
 
-def get_aigateway_targets() -> AiGatewayTargets:
-    return _aigateway_targets()
+def get_aigateway_targets(session: Session) -> AiGatewayTargets:
+    return session.aigateway_targets if session else _aigateway_targets()
 
 
-# LiteLLM (never in the public app, which manages APIM services only).
+# LiteLLM (never in the public app, which manages APIM services and AI Gateways only).
 
 
 def get_litellm_service() -> LiteLLMService:

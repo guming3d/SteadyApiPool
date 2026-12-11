@@ -14,7 +14,7 @@ SteadyApiPool/
 │               into backend/pool_manager/static)
 ├── infra/      Bicep: the LiteLLM gateway on Container Apps and AKS (infra/gateway), and the App
 │               Service hosting of this app with Easy Auth and least-privilege roles
-├── deploy/     The public multi-tenant app on Container Apps (APIM only; its own azd project)
+├── deploy/     The public multi-tenant app on Container Apps (APIM, AI Gateway; its own azd project)
 ├── scripts/    Local start scripts, the doctor, the demo server, the load test, release
 │               packaging and the gateway template build
 ├── docs/       Screenshots for this README

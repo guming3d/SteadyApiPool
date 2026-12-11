@@ -5,7 +5,8 @@
 # Host it in Azure
 
 Two ways to run the manager itself in Azure instead of on your computer: on App Service for a
-team, in front of one gateway, or as a public multi-tenant website (APIM only).
+team, in front of one gateway, or as a public multi-tenant website (APIM and Azure AI
+Gateway).
 
 ## Deploy to Azure
 
@@ -173,7 +174,7 @@ Secrets User* on the vault.
 | `POOL_MANAGER_DISCOVERY_SUBSCRIPTIONS` | the gateway's subscription | Comma-separated subscriptions scanned for deployments |
 | `POOL_MANAGER_PROTECTED_PREFIXES` | empty | Comma-separated ID prefixes shown read-only, for resources another tool manages (e.g. `finops-`) |
 | `POOL_MANAGER_ID_PREFIX` | `pool-` | Prefix for new pools, members and test keys |
-| `POOL_MANAGER_AUTH_MODE` | `easy_auth` | `disabled` is for local development; the app refuses to start that way on App Service. `entra` is the [public app](#public-app-on-azure-container-apps), APIM only |
+| `POOL_MANAGER_AUTH_MODE` | `easy_auth` | `disabled` is for local development; the app refuses to start that way on App Service. `entra` is the [public app](#public-app-on-azure-container-apps), APIM and AI Gateway |
 | `POOL_MANAGER_SYSTEM_TRUST` | `true` | Locally, verify TLS against the OS certificate store (company CAs behind TLS inspection) |
 | `AZURE_CLIENT_ID` | — | Use a user-assigned identity instead of system-assigned |
 
@@ -183,15 +184,18 @@ A deployment of it runs at https://ca-pool-public-5xgy5gsq3leyq.ambitiousground-
 (choose **Browse as guest (read-only)** to look around without signing in).
 
 `deploy/container-apps/` deploys the app as a public website: anyone with a work or school
-account signs in with their own Microsoft Entra identity, and the app manages the APIM services
-and Foundry deployments **their own Azure roles** allow. Nothing about a customer is configured
-in advance, and the app has no Azure access of its own. The public app works with **APIM only**:
-a LiteLLM gateway would need each user's master key on the server, which this design avoids.
+account signs in with their own Microsoft Entra identity, and the app manages the APIM services,
+Azure AI Gateways and Foundry deployments **their own Azure roles** allow. Nothing about a
+customer is configured in advance, and the app has no Azure access of its own. The public app
+works with **APIM and Azure AI Gateway**, which are managed entirely through Azure with the
+user's own token; a LiteLLM gateway would need each user's master key on the server, which this
+design avoids. Each user picks the kind on the setup page, and their browser remembers the
+gateway they chose; the guest view shows one APIM service.
 
 | | [Deploy to Azure](#deploy-to-azure) (App Service) | Public app (Container Apps) |
 | --- | --- | --- |
 | Who signs in | Users of your own tenant | Any work or school tenant (or an allow-list) |
-| Gateway | One APIM service or LiteLLM gateway, fixed at deployment | Each user chooses or creates their own APIM service |
+| Gateway | One APIM service, AI Gateway or LiteLLM gateway, fixed at deployment | Each user chooses or creates their own APIM service or AI Gateway |
 | Who calls Azure | The app's managed identity, with custom roles | The signed-in user, through a token exchanged on their behalf |
 | Who may change things | `POOL_OWNERS`, or users whose roles allow it | Whatever the user's own Azure roles allow |
 
@@ -249,7 +253,8 @@ Analytics workspace, builds the image and deploys it. Open the `PUBLIC_APP_URL` 
   Until one of these happens, Entra answers sign-ins from that tenant with AADSTS500011 (the
   app isn't in that tenant) or a request for admin approval.
 - Users still need Azure roles on what they manage, as in the portal: for example *API Management
-  Service Contributor* on the APIM service and *Reader* on their Foundry resources.
+  Service Contributor* on the APIM service (on an AI Gateway, *Contributor*, which also covers its
+  test key) and *Reader* on their Foundry resources.
 
 **Guest view (optional).** To let visitors look around without signing in, point the deployment
 at one APIM service before provisioning:

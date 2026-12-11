@@ -1,4 +1,5 @@
-"""Choosing the AI Gateway to manage, or creating one, from the local setup wizard.
+"""Choosing the AI Gateway to manage, or creating one, from the setup wizard (locally and in the
+public app, where the browser keeps the choice).
 ``TargetChooser`` (target.py) saves the choice once the gateway is one the app can work with now
 (``_check_gateway``: not still being created, not failed); else the switch is refused with 424
 and the reason, unless the user chooses it anyway (``force``).
@@ -191,8 +192,7 @@ class AiGatewayTargets:
         logger.info("%s chose AI Gateway %s", actor, resource_id)
         return self._target_view(target)
 
-    @staticmethod
-    def _target_view(target: Mapping[str, str]) -> TargetView:
+    def _target_view(self, target: Mapping[str, str]) -> TargetView:
         return TargetView(
             product="aigateway",
             gateway_name=target["aigateway_name"],
@@ -201,7 +201,7 @@ class AiGatewayTargets:
             resource_group=target["resource_group"],
             gateway_url=None,
             tenant_id=target["tenant_id"] or None,
-            source="saved",
+            source="browser" if self._settings.public else "saved",
             can_change=True,
         )
 
